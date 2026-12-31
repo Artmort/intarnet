@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MacBook Pro - IC Cloud Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg-desk:
+                radial-gradient(circle at 50% 35%, rgba(80, 115, 165, 0.22), transparent 45%),
+                radial-gradient(circle at 50% 100%, rgba(0, 0, 0, 0.85), transparent 65%),
+                #080a0f;
+            --glass: rgba(20, 26, 38, 0.78);
+            --glass-strong: rgba(24, 31, 45, 0.92);
+            --border: rgba(255, 255, 255, 0.14);
+            --text: #f3f6fa;
+            --muted: #9aa5b4;
+            --accent: #5ac8fa;
+            --green: #30d158;
+            --orange: #ff9f0a;
+            --red: #ff453a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-desk);
+            color: var(--text);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+        }
+
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+
+        /* Laptop chassis */
+        .laptop-stage {
+            width: min(1240px, 96vw);
+            height: min(810px, 93vh);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            perspective: 1600px;
+            transition: width 0.35s ease, height 0.35s ease;
+        }
+
+        .laptop-lid {
+            width: 100%;
+            flex: 1;
+            background: linear-gradient(145deg, #3b404a 0%, #1d2026 55%, #121418 100%);
+            border: 2px solid rgba(255,255,255,0.16);
+            border-radius: 26px 26px 10px 10px;
+            padding: 18px 20px 24px 20px;
+            box-shadow: 0 35px 90px rgba(0,0,0,0.85), inset 0 1px 1px rgba(255,255,255,0.22);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            transform-origin: bottom center;
+            transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+        }
+
+        .laptop-stage.closed .laptop-lid {
+            transform: rotateX(-76deg) scaleY(0.25);
+            opacity: 0.15;
+            pointer-events: none;
+        }
+
+        /* Webcam dot */
+        .cam-dot {
+            position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+            width: 7px; height: 7px; border-radius: 50%;
+            background: #0a0c10; border: 1px solid rgba(255,255,255,0.15);
+            box-shadow: 0 0 6px rgba(48,209,88,0.35);
+        }
+
+        /* Subtle bezel zoom button */
+        .bezel-zoom-btn {
+            position: absolute; bottom: 6px; right: 24px;
+            background: transparent; border: none;
+            color: rgba(255,255,255,0.22);
+            font-size: 10px; letter-spacing: 0.6px;
+            cursor: pointer; padding: 2px 6px; border-radius: 5px;
+            transition: color 0.15s ease, background 0.15s ease;
+            z-index: 50;
+        }
+        .bezel-zoom-btn:hover { color: rgba(255,255,255,0.85); background: rgba(255,255,255,0.08); }
+
+        /* Monitor Zoom mode */
+        body.monitor-zoomed { padding: 0; }
+        body.monitor-zoomed .laptop-stage {
+            width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh;
+        }
+        body.monitor-zoomed .laptop-lid {
+            border-radius: 0; border: none; padding: 0; box-shadow: none;
+        }
+        body.monitor-zoomed .laptop-base,
+        body.monitor-zoomed .cam-dot { display: none; }
+        body.monitor-zoomed .bezel-zoom-btn {
+            bottom: 8px; right: 12px;
+            background: rgba(0,0,0,0.45); color: rgba(255,255,255,0.65);
+            z-index: 3000;
+        }
+
+        /* Laptop base / hinge */
+        .laptop-base {
+            width: 106%; height: 20px; margin-top: -2px;
+            background: linear-gradient(180deg, #4b515d 0%, #23272e 55%, #121418 100%);
+            border-radius: 0 0 18px 18px;
+            box-shadow: 0 16px 35px rgba(0,0,0,0.75);
+            position: relative;
+        }
+        .laptop-notch {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+            width: 140px; height: 7px; border-radius: 0 0 8px 8px;
+            background: rgba(0,0,0,0.45);
+        }
+
+        /* Closed lid overlay */
+        .closed-lid-card {
+            position: fixed; inset: 0;
+            display: none; align-items: center; justify-content: center;
+            z-index: 2500;
+            background: radial-gradient(circle at 50% 45%, rgba(45,55,75,0.35), rgba(4,6,10,0.88));
+        }
+        .laptop-stage.closed ~ .closed-lid-card { display: flex; }
+        .lid-shell {
+            width: min(760px, 90vw); height: min(440px, 72vh);
+            background: linear-gradient(145deg, #323741 0%, #171a20 100%);
+            border: 2px solid rgba(255,255,255,0.16);
+            border-radius: 26px;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 18px;
+        }
+        .lid-apple { font-size: 64px; opacity: 0.72; text-shadow: 0 0 24px rgba(255,255,255,0.15); }
+
+        /* Screen & macOS UI */
+        .display-panel {
+            flex: 1;
+            border-radius: 14px;
+            overflow: hidden;
+            position: relative;
+            background:
+                radial-gradient(circle at 18% 20%, rgba(76, 161, 255, 0.35), transparent 45%),
+                radial-gradient(circle at 82% 28%, rgba(168, 85, 247, 0.30), transparent 48%),
+                linear-gradient(135deg, #0b1020 0%, #161b33 55%, #090c16 100%);
+            border: 1px solid rgba(255,255,255,0.10);
+            display: flex; flex-direction: column;
+        }
+        body.monitor-zoomed .display-panel { border-radius: 0; border: none; }
+
+        .menubar {
+            height: 32px; min-height: 32px;
+            background: rgba(10, 14, 22, 0.78); backdrop-filter: blur(18px);
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 12px; font-size: 12px; z-index: 1000;
+        }
+        .menubar-left, .menubar-right { display: flex; align-items: center; gap: 8px; }
+        .pill {
+            padding: 2px 8px; border-radius: 999px;
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+            font-size: 11px; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .pill.freq { color: var(--accent); border-color: rgba(90,200,250,0.35); background: rgba(90,200,250,0.12); }
+        .led { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+        .menu-btn {
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+            color: var(--text); border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+        }
+        .menu-btn:hover { background: rgba(255,255,255,0.16); }
+        .menu-btn.danger { color: #ff8a95; border-color: rgba(255,69,58,0.35); }
+
+        .desktop {
+            position: relative; flex: 1; padding: 16px 16px 86px 16px; overflow: hidden;
+        }
+        .desktop-icons {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+            gap: 10px; max-width: 520px;
+        }
+        .desktop-icon {
+            display: flex; flex-direction: column; align-items: center; text-align: center;
+            gap: 5px; padding: 8px 6px; border-radius: 12px; cursor: pointer;
+        }
+        .desktop-icon:hover { background: rgba(255,255,255,0.12); }
+        .desktop-icon .glyph {
+            width: 46px; height: 46px; border-radius: 13px;
+            background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18);
+            display: flex; align-items: center; justify-content: center; font-size: 22px;
+        }
+        .desktop-icon .label { font-size: 11px; line-height: 1.2; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+
+        .window {
+            position: absolute; top: 48px; left: 210px;
+            width: min(820px, calc(100% - 235px)); height: min(520px, calc(100% - 130px));
+            min-width: 340px; min-height: 240px;
+            background: var(--glass-strong); backdrop-filter: blur(24px);
+            border: 1px solid var(--border); border-radius: 15px;
+            box-shadow: 0 26px 75px rgba(0,0,0,0.62);
+            display: flex; flex-direction: column; overflow: hidden; user-select: text;
+        }
+        .window.maximized {
+            top: 8px !important; left: 8px !important;
+            width: calc(100% - 16px) !important; height: calc(100% - 92px) !important;
+        }
+        .window-titlebar {
+            height: 36px; min-height: 36px;
+            background: rgba(255,255,255,0.05); border-bottom: 1px solid rgba(255,255,255,0.08);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 12px; cursor: grab; user-select: none;
+        }
+        .traffic-lights { display: flex; gap: 7px; align-items: center; }
+        .tl {
+            width: 13px; height: 13px; border-radius: 50%; border: none; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 9px; font-weight: 900; color: rgba(0,0,0,0.75); line-height: 1;
+        }
+        .tl.close { background: var(--red); }
+        .tl.min { background: var(--orange); }
+        .tl.max { background: var(--green); }
+        .window-title { font-size: 13px; font-weight: 600; }
+        .window-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+        .dock-wrap {
+            position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+            max-width: 96%; z-index: 900;
+        }
+        .dock {
+            display: flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 18px;
+            background: rgba(15, 20, 30, 0.72); backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.16); overflow-x: auto;
+        }
+        .dock-item {
+            position: relative; width: 42px; height: 42px; border-radius: 12px;
+            background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+            display: flex; align-items: center; justify-content: center; font-size: 19px;
+            cursor: pointer; flex-shrink: 0; transition: transform 0.14s ease;
+        }
+        .dock-item:hover { transform: translateY(-5px) scale(1.06); }
+        .dock-item.open::after {
+            content: ""; position: absolute; bottom: 3px; width: 5px; height: 5px;
+            border-radius: 50%; background: var(--accent);
+        }
+        .dot {
+            position: absolute; top: 4px; right: 4px; width: 7px; height: 7px;
+            border-radius: 50%; background: #ff4757;
+        }
+
+        .center-card {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: min(440px, 90%); background: var(--glass-strong); backdrop-filter: blur(22px);
+            border: 1px solid var(--border); border-radius: 20px; padding: 28px; text-align: center; z-index: 500;
+        }
+        .primary-btn {
+            background: linear-gradient(180deg, #5ac8fa, #2b88d8); color: #06101a;
+            border: none; border-radius: 10px; padding: 10px 18px; font-weight: 700; font-size: 13px; cursor: pointer;
+        }
+
+        .terminal-card { border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.045); border-radius: 12px; padding: 12px; }
+        .terminal-title { font-weight: 700; color: #f6bd60; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; }
+        .simple-form-box { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
+        .pager-edit-input, .chat-input, .kasa-client {
+            background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 9px; color: var(--text); padding: 8px 10px; font-family: inherit; font-size: 13px; width: 100%; resize: vertical; min-height: 36px; outline: none;
+        }
+        .action-buttons-group { display: flex; gap: 5px; }
+        .edit-action-btn { background: rgba(90,200,250,0.18); border: 1px solid rgba(90,200,250,0.35); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 11px; cursor: pointer; }
+        .save-action-btn { background: rgba(48,209,88,0.20); border-color: rgba(48,209,88,0.45); color: #7ef29d; }
+        .delete-action-btn { background: rgba(255,69,58,0.20); border-color: rgba(255,69,58,0.45); color: #ff9aa2; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
+        th { color: var(--accent); }
+        .chat-message { background: rgba(255,255,255,0.05); border-left: 3px solid var(--accent); border-radius: 9px; padding: 9px 12px; font-size: 13px; white-space: pre-wrap; }
+        .chat-message.admin-msg { border-left-color: var(--orange); background: rgba(255,159,10,0.08); }
+        .chat-sender { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+
+        .kasa-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; }
+        .kasa-panel { border: 1px solid rgba(255,255,255,0.11); background: rgba(255,255,255,0.04); border-radius: 12px; padding: 10px; }
+        .kasa-section-title { color: var(--orange); font-weight: 700; font-size: 12px; margin: 4px 0 8px; text-transform: uppercase; }
+        .kasa-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+        .kasa-product { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: var(--text); border-radius: 8px; padding: 8px; cursor: pointer; font-size: 11px; }
+        .kasa-product span { display: block; color: var(--green); font-weight: 700; margin-top: 3px; }
+        .kasa-item { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.05); padding: 6px 8px; border-radius: 8px; margin-bottom: 5px; font-size: 12px; }
+        .kasa-qty { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+        .kasa-mini { background: rgba(255,255,255,0.12); border: none; color: #fff; border-radius: 5px; padding: 2px 7px; cursor: pointer; }
+        .kasa-row.total { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 6px; margin-top: 6px; }
+        .kasa-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+        .kasa-btn { background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 8px; padding: 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
+        .kasa-btn.bill { grid-column: 1 / -1; }
+
+        .image-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .image-modal-box { background: #141923; border: 1px solid var(--border); border-radius: 18px; padding: 14px; width: min(880px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+        .image-viewer-viewport { position: relative; width: 100%; height: min(62vh, 520px); overflow: hidden; border-radius: 12px; background: #06080d; cursor: grab; }
+        .image-viewer-viewport.is-dragging { cursor: grabbing; }
+        .image-viewer-viewport img { position: absolute; top: 50%; left: 50%; transform-origin: center center; pointer-events: none; }
+
+        .toast {
+            position: fixed; top: 44px; right: 16px; z-index: 2600;
+            background: rgba(20, 28, 42, 0.94); border: 1px solid var(--accent);
+            border-left: 4px solid var(--accent); border-radius: 10px;
+            padding: 10px 14px; font-size: 12px; max-width: 360px;
+        }
+    </style>
+</head>
+<body>
+    <div class="laptop-stage" id="laptopStage">
+        <div class="laptop-lid">
+            <div class="cam-dot"></div>
+            <div class="display-panel">
+                <div class="menubar">
+                    <div class="menubar-left">
+                        <span style="font-weight:800;"></span>
+                        <span id="activeWindowTitle" style="font-weight:600;">Finder</span>
+                        <span class="pill freq">FREQ: <strong id="headerFreqDisplay">--- MHz</strong></span>
+                        <span class="pill"><span class="led"></span><span id="cloudStatus">LIVE</span></span>
+                    </div>
+                    <div class="menubar-right">
+                        <span class="pill" id="roleBadge">Nepřipojeno</span>
+                        <span id="screenTime">00:00</span>
+                        <button class="menu-btn" id="soundBtn" onclick="toggleSound()">🔊</button>
+                        <button class="menu-btn" onclick="toggleLaptopLid(true)">Zaklapnout</button>
+                        <button class="menu-btn" id="backupBtn" style="display:none;" onclick="openBackupModal()">Záloha</button>
+                        <button class="menu-btn danger" id="logoutBtn" style="display:none;" onclick="logoutDiscord()">Odhlásit</button>
+                    </div>
+                </div>
+
+                <div class="desktop" id="desktop">
+                    <div class="desktop-icons" id="desktopIcons"></div>
+                    <div id="windowsLayer"></div>
+                    <div id="overlayLayer"></div>
+                </div>
+
+                <div class="dock-wrap">
+                    <div class="dock" id="dock"></div>
+                </div>
+            </div>
+            <button class="bezel-zoom-btn" id="bezelZoomBtn" title="Zoom pouze na monitor" onclick="toggleMonitorZoom()">⛶ monitor</button>
+        </div>
+        <div class="laptop-base"><div class="laptop-notch"></div></div>
+    </div>
+
+    <div class="closed-lid-card">
+        <div class="lid-shell">
+            <div class="lid-apple"></div>
+            <div style="color:var(--muted);font-size:13px;">MacBook je zaklapnutý</div>
+            <button class="primary-btn" onclick="toggleLaptopLid(false)">Otevřít notebook</button>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://cwjhohrxadgyrfonoitl.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3amhvaHJ4YWRneXJmb25vaXRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MTI2MDUsImV4cCI6MjEwNTM4ODYwNX0.vba_lEHp1xeh49MczvO6dHyUjUYK3BkmWMKoE1PXU1k';
+
+        const DISCORD_CLIENT_ID = "1550863063538733207";
+        const DISCORD_GUILD_ID = "1552778056219893862";
+
+        const MIEMBRO_ROLE = "1552778056219893867";
+        const ADMIN_ROLES = ["1552778056228278367", "1552778056228278366"];
+        const SECRETARIO_ROLE = "1552778056219893869";
+        const KANTO_ROLE = "1552778056219893870";
+        const SENTTO_ROLE = "1552778056219893871";
+        const SERVER_ADMIN_ROLE = "1552778056219893864";
+        const MECHANIC_ROLE = "1569073934769586186";
+        const CHAT_ROLE = "1584732193345900625";
+
+        const RESTRICT_MACOS_TO_SELECTED_ROLES = false;
+
+        // Sounds (Web Audio API)
+        let audioCtx = null;
+        let soundEnabled = true;
+        function playSfx(type = 'click') {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                const now = audioCtx.currentTime;
+                const map = {
+                    click: [720, 0.035, 'sine', 0.03],
+                    open: [540, 0.08, 'triangle', 0.04],
+                    close: [320, 0.09, 'sine', 0.035],
+                    lidOpen: [420, 0.16, 'triangle', 0.045],
+                    lidClose: [210, 0.18, 'sine', 0.045],
+                    notify: [1080, 0.08, 'sine', 0.04],
+                    error: [200, 0.12, 'sawtooth', 0.035]
+                };
+                const [freq, dur, wave, vol] = map[type] || map.click;
+                osc.type = wave;
+                osc.frequency.setValueAtTime(freq, now);
+                if (type === 'lidOpen') osc.frequency.exponentialRampToValueAtTime(760, now + dur);
+                if (type === 'lidClose') osc.frequency.exponentialRampToValueAtTime(140, now + dur);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(now); osc.stop(now + dur);
+            } catch (e) {}
+        }
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundBtn').innerText = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playSfx('click');
+        }
+
+        function toggleLaptopLid(closed) {
+            const stage = document.getElementById('laptopStage');
+            stage.classList.toggle('closed', closed);
+            playSfx(closed ? 'lidClose' : 'lidOpen');
+        }
+
+        function toggleMonitorZoom() {
+            const active = document.body.classList.toggle('monitor-zoomed');
+            document.getElementById('bezelZoomBtn').innerText = active ? '❐ zpět' : '⛶ monitor';
+            playSfx('click');
+        }
+
+        let supabaseClient = null;
+        try { supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+
+        function updateLiveClock() {
+            const el = document.getElementById('screenTime');
+            if (el) el.innerText = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+        setInterval(updateLiveClock, 1000);
+        updateLiveClock();
+
+        const tabsList = [
+            { id: 'livechat', icon: '💬', name: 'Live Chat' },
+            { id: 'nastaveni_nicku', icon: '✏️', name: 'Přezdívka' },
+            { id: 'zamestnanci', icon: '👥', name: 'Složky členů' },
+            { id: 'kontakty', icon: '📞', name: 'Kontakty' },
+            { id: 'falesna_identita', icon: '🕵️', name: 'Identity' },
+            { id: 'kasa', icon: '💰', name: 'Kasa' },
+            { id: 'slevy', icon: '🏷️', name: 'Slevy' },
+            { id: 'info_dilna', icon: '🛠️', name: 'Info dílna' },
+            { id: 'pd_opravy', icon: '🔧', name: 'PD opravy' },
+            { id: 'ems_opravy', icon: '🚑', name: 'EMS opravy' },
+            { id: 'fd_opravy', icon: '🚒', name: 'FD opravy' },
+            { id: 'oznameni', icon: '📢', name: 'Oznámení' },
+            { id: 'freq', icon: '📻', name: 'Frekvence' },
+            { id: 'info', icon: 'ℹ️', name: 'Info' },
+            { id: 'slozky', icon: '📁', name: 'Složky' },
+            { id: 'formace', icon: '🛡️', name: 'Formace' },
+            { id: 'ucetni_kniha', icon: '📖', name: 'Účetní kniha' },
+            { id: 'archiv', icon: '🗄️', name: 'Archiv' },
+            { id: 'kaple', icon: '⛪', name: 'Kaple' },
+            { id: 'pujcky', icon: '🤝', name: 'Půjčky' },
+            { id: 'pokuty', icon: '⚠️', name: 'Pokuty' },
+            { id: 'prodej_meth', icon: '💲', name: 'Prodej výfuků' },
+            { id: 'vyrobni_postup', icon: '⚙️', name: 'Výrobní postup' }
+        ];
+
+        let userDiscordRoles = [];
+        let editingItemId = null;
+        let loggedInMemberId = null;
+        let activeModalImage = null;
+        let backupModalOpen = false;
+        let zCounter = 10;
+        let openWindows = {};
+        let activeWindowId = null;
+        let chatMessages = [];
+        let knownChatIds = new Set();
+        let isFirstChatFetch = true;
+        let toastText = null, toastTimeout = null;
+
+        let state = {
+            isAuthenticated: false, hasAccess: false, isAdmin: false, isSecretario: false,
+            isKanto: false, isSentto: false, isServerAdmin: false, isMechanic: false, isChatRole: false,
+            discordUser: null, hasUnreadAnnouncements: true, hasUnreadFreq: true, currentFreq: "112.5 MHz",
+            slozky: [], formace: [], ucetni_kniha: [], archiv: [], prodej_meth: [], vyrobni_postup: [],
+            slevy: [], info_dilna: [], pd_opravy: [], ems_opravy: [], fd_opravy: [],
+            zamestnanci: [{ id: 1, name: "John Doe", ownerDiscord: "", phone: "555-0142", bank: "123456789/0100", zaznamy: [] }],
+            oznameni: [], info: [], falesna_identita: [], kaple: [], parking: [], pujcky: [], pokuty: [], kontakty: []
+        };
+
+        function showToast(msg) {
+            toastText = msg;
+            playSfx('notify');
+            let el = document.getElementById('macToast');
+            if (!el) { el = document.createElement('div'); el.id = 'macToast'; el.className = 'toast'; document.body.appendChild(el); }
+            el.innerText = msg;
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => el.remove(), 4500);
+        }
+
+        function hasSelectedMacRole() {
+            return state.isAdmin || state.isSecretario || state.isKanto || state.isSentto;
+        }
+
+        function getVisibleTabs() {
+            const hiddenForServerAdmin = ['formace', 'falesna_identita', 'info', 'livechat', 'kasa', 'oznameni', 'slozky', 'prodej_meth', 'vyrobni_postup', 'ucetni_kniha', 'archiv'];
+            return tabsList.filter(t => {
+                if (state.isServerAdmin && hiddenForServerAdmin.includes(t.id)) return false;
+                if (state.isChatRole && !state.isAdmin && !state.isServerAdmin && !state.isMechanic && !state.isSecretario && !state.isKanto && !state.isSentto) {
+                    return ['livechat', 'nastaveni_nicku', 'zamestnanci', 'kontakty', 'oznameni', 'info', 'freq'].includes(t.id);
+                }
+                if (t.id === 'vyrobni_postup' && !state.isAdmin) return false;
+                if (!state.isAdmin && !state.isServerAdmin && ['pujcky', 'pokuty', 'prodej_meth'].includes(t.id)) return false;
+                if (t.id === 'ucetni_kniha' && !state.isAdmin && !state.isServerAdmin && !state.isKanto) return false;
+                if (t.id === 'archiv' && !state.isAdmin && !state.isServerAdmin && !state.isSecretario) return false;
+                if (state.isMechanic && !state.isAdmin && !state.isServerAdmin) {
+                    return ['nastaveni_nicku', 'zamestnanci', 'slevy', 'info_dilna', 'pd_opravy', 'ems_opravy', 'fd_opravy'].includes(t.id);
+                }
+                return true;
+            });
+        }
+
+        function getCurrentAuthorName() {
+            const savedNick = localStorage.getItem('pager_custom_ic_nick');
+            if (savedNick) return savedNick;
+            if (loggedInMemberId) {
+                const emp = state.zamestnanci.find(e => e.id === Number(loggedInMemberId));
+                if (emp?.name) return emp.name;
+            }
+            return state.isServerAdmin ? (state.discordUser || "Admin") : "Neznámý člen";
+        }
+
+        function loginWithDiscord() {
+            playSfx('click');
+            const redirectUri = encodeURIComponent(window.location.href.split('#')[0].split('?')[0]);
+            const scope = encodeURIComponent("identify guilds.members.read");
+            window.location.href = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${redirectUri}&response_type=token&scope=${scope}`;
+        }
+
+        function logoutDiscord() {
+            playSfx('lidClose');
+            localStorage.removeItem('pager_user_session');
+            localStorage.removeItem('pager_custom_ic_nick');
+            window.location.href = window.location.pathname;
+        }
+
+        async function processAndVerifyToken(accessToken) {
+            try {
+                const userRes = await fetch('https://discord.com/api/users/@me', { headers: { authorization: `Bearer ${accessToken}` } });
+                if (!userRes.ok) return false;
+                const userData = await userRes.json();
+                const memberRes = await fetch(`https://discord.com/api/users/@me/guilds/${DISCORD_GUILD_ID}/member`, { headers: { authorization: `Bearer ${accessToken}` } });
+
+                let hasAccess = false, isAdmin = false, isSecretario = false, isKanto = false, isSentto = false, isServerAdmin = false, isMechanic = false, isChatRole = false;
+                if (memberRes.ok) {
+                    const memberData = await memberRes.json();
+                    userDiscordRoles = memberData.roles || [];
+                    const hasMiembro = userDiscordRoles.includes(MIEMBRO_ROLE);
+                    isAdmin = userDiscordRoles.some(r => ADMIN_ROLES.includes(r));
+                    isSecretario = !isAdmin && userDiscordRoles.includes(SECRETARIO_ROLE);
+                    isKanto = !isAdmin && userDiscordRoles.includes(KANTO_ROLE);
+                    isSentto = !isAdmin && userDiscordRoles.includes(SENTTO_ROLE);
+                    isServerAdmin = userDiscordRoles.includes(SERVER_ADMIN_ROLE);
+                    isMechanic = userDiscordRoles.includes(MECHANIC_ROLE);
+                    isChatRole = userDiscordRoles.includes(CHAT_ROLE);
+                    hasAccess = isServerAdmin || hasMiembro || isAdmin || isSecretario || isKanto || isSentto || isMechanic || isChatRole;
+                }
+                Object.assign(state, {
+                    discordUser: userData.username, isAuthenticated: true, hasAccess,
+                    isAdmin, isSecretario, isKanto, isSentto, isServerAdmin, isMechanic, isChatRole
+                });
+                localStorage.setItem('pager_user_session', JSON.stringify({
+                    isAuthenticated: true, hasAccess, isAdmin, isSecretario, isKanto, isSentto, isServerAdmin, isMechanic, isChatRole,
+                    discordUser: userData.username, roles: userDiscordRoles, token: accessToken
+                }));
+                return true;
+            } catch (e) { return false; }
+        }
+
+        async function checkDiscordAuth() {
+            const fragment = new URLSearchParams(window.location.hash.slice(1));
+            const token = fragment.get('access_token');
+            if (token) {
+                window.history.pushState({}, document.title, window.location.pathname);
+                await processAndVerifyToken(token);
+            } else {
+                const saved = localStorage.getItem('pager_user_session');
+                if (saved) {
+                    try { const d = JSON.parse(saved); if (d.token) await processAndVerifyToken(d.token); } catch (e) {}
+                }
+            }
+        }
+
+        function applyCloudState(cloud) {
+            Object.keys(state).forEach(k => {
+                if (k in cloud && !['isAuthenticated','hasAccess','isAdmin','isSecretario','isKanto','isSentto','isServerAdmin','isMechanic','isChatRole','discordUser'].includes(k)) {
+                    state[k] = cloud[k] ?? state[k];
+                }
+            });
+        }
+
+        async function saveCloudState() {
+            if (!supabaseClient || !state.hasAccess || state.isServerAdmin) return;
+            try { await supabaseClient.from('app_data').upsert({ key: 'main_state', data: state }); } catch (e) {}
+        }
+
+        async function fetchChatMessages(shouldRender = false) {
+            if (!supabaseClient || state.isServerAdmin) return;
+            try {
+                const { data } = await supabaseClient.from('chat').select('*').order('created_at', { ascending: true });
+                if (!data) return;
+                const mapped = data.map(m => ({
+                    id: m.id, sender: m.sender, text: m.text, isAdmin: m.is_admin,
+                    time: new Date(m.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                }));
+                const newMsg = mapped.find(m => !knownChatIds.has(m.id));
+                mapped.forEach(m => knownChatIds.add(m.id));
+                if (!isFirstChatFetch && newMsg && activeWindowId !== 'livechat') showToast(`💬 ${newMsg.sender}: ${newMsg.text}`);
+                isFirstChatFetch = false;
+                chatMessages = mapped;
+                if (shouldRender && openWindows.livechat) renderWindowContent('livechat');
+            } catch (e) {}
+        }
+
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInputField');
+            if (!input || !input.value.trim() || state.isServerAdmin) return;
+            const txt = input.value.trim();
+            input.value = '';
+            const sender = getCurrentAuthorName();
+            if (supabaseClient) await supabaseClient.from('chat').insert([{ sender, text: txt, is_admin: state.isAdmin }]);
+            playSfx('open');
+            await fetchChatMessages(true);
+        }
+
+        async function clearChatDatabase() {
+            if (!state.isAdmin || !supabaseClient) return;
+            await supabaseClient.from('chat').delete().neq('id', 0);
+            chatMessages = [];
+            playSfx('close');
+            renderWindowContent('livechat');
+        }
+
+        function openWindow(tabId) {
+            if (!getVisibleTabs().some(t => t.id === tabId)) return;
+            if (tabId === 'oznameni') state.hasUnreadAnnouncements = false;
+            if (tabId === 'freq') state.hasUnreadFreq = false;
+            editingItemId = null;
+            const desk = document.getElementById('desktop');
+            const count = Object.keys(openWindows).length;
+            if (!openWindows[tabId]) {
+                openWindows[tabId] = {
+                    x: Math.min(200 + (count % 6) * 26, Math.max(20, desk.clientWidth - 420)),
+                    y: Math.min(44 + (count % 6) * 22, Math.max(20, desk.clientHeight - 280)),
+                    w: Math.min(780, desk.clientWidth - 220),
+                    h: Math.min(490, desk.clientHeight - 110),
+                    z: ++zCounter, minimized: false, maximized: false
+                };
+            } else {
+                openWindows[tabId].minimized = false;
+                openWindows[tabId].z = ++zCounter;
+            }
+            activeWindowId = tabId;
+            playSfx('open');
+            renderWindows();
+            renderDock();
+            if (tabId === 'livechat') fetchChatMessages(true);
+        }
+
+        function closeWindow(tabId) {
+            playSfx('close');
+            delete openWindows[tabId];
+            if (activeWindowId === tabId) activeWindowId = Object.keys(openWindows).pop() || null;
+            renderWindows();
+            renderDock();
+        }
+
+        function minimizeWindow(tabId) {
+            playSfx('click');
+            if (openWindows[tabId]) openWindows[tabId].minimized = true;
+            renderWindows();
+            renderDock();
+        }
+
+        function toggleMaximizeWindow(tabId) {
+            playSfx('click');
+            if (!openWindows[tabId]) return;
+            openWindows[tabId].maximized = !openWindows[tabId].maximized;
+            openWindows[tabId].z = ++zCounter;
+            activeWindowId = tabId;
+            renderWindows();
+        }
+
+        function focusWindow(tabId) {
+            if (!openWindows[tabId]) return;
+            openWindows[tabId].z = ++zCounter;
+            activeWindowId = tabId;
+            document.querySelectorAll('.window').forEach(w => {
+                if (w.dataset.tabId === tabId) w.style.zIndex = openWindows[tabId].z;
+            });
+            const tab = tabsList.find(t => t.id === tabId);
+            document.getElementById('activeWindowTitle').innerText = tab ? tab.name : 'Finder';
+        }
+
+        function enableWindowDrag(winEl, tabId) {
+            const bar = winEl.querySelector('.window-titlebar');
+            bar.addEventListener('mousedown', (e) => {
+                if (e.target.closest('.tl')) return;
+                focusWindow(tabId);
+                const meta = openWindows[tabId];
+                if (meta.maximized) return;
+                const sx = e.clientX - meta.x, sy = e.clientY - meta.y;
+                const onMove = (ev) => {
+                    meta.x = Math.max(0, ev.clientX - sx);
+                    meta.y = Math.max(0, ev.clientY - sy);
+                    winEl.style.left = meta.x + 'px'; winEl.style.top = meta.y + 'px';
+                };
+                const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+                window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+            });
+        }
+
+        // Image Viewer
+        let imgState = { scale: 1, baseScale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0 };
+        function applyImgTransform() {
+            const img = document.getElementById('modalZoomImg');
+            const lbl = document.getElementById('modalZoomValue');
+            if (img) img.style.transform = `translate(calc(-50% + ${imgState.x}px), calc(-50% + ${imgState.y}px)) scale(${imgState.scale})`;
+            if (lbl) lbl.innerText = `${Math.round(imgState.scale * 100)}%`;
+        }
+        function showImageModal(url) {
+            playSfx('open');
+            activeModalImage = url;
+            imgState = { scale: 1, baseScale: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0 };
+            renderOverlay();
+            requestAnimationFrame(() => {
+                const vp = document.getElementById('imageViewerViewport');
+                const img = document.getElementById('modalZoomImg');
+                if (!vp || !img) return;
+                const fit = () => {
+                    if (!img.naturalWidth || !img.naturalHeight) return;
+                    const s = Math.min((vp.clientWidth - 16) / img.naturalWidth, (vp.clientHeight - 16) / img.naturalHeight, 1) || 1;
+                    imgState.baseScale = imgState.scale = s; imgState.x = imgState.y = 0;
+                    applyImgTransform();
+                };
+                if (img.complete) fit(); else img.onload = fit;
+                vp.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    imgState.scale = Math.min(8, Math.max(0.2, imgState.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18)));
+                    applyImgTransform();
+                }, { passive: false });
+                vp.addEventListener('mousedown', (e) => { imgState.dragging = true; imgState.sx = e.clientX - imgState.x; imgState.sy = e.clientY - imgState.y; vp.classList.add('is-dragging'); });
+                window.addEventListener('mousemove', (e) => { if (!imgState.dragging) return; imgState.x = e.clientX - imgState.sx; imgState.y = e.clientY - imgState.sy; applyImgTransform(); });
+                window.addEventListener('mouseup', () => { imgState.dragging = false; vp.classList.remove('is-dragging'); });
+                vp.addEventListener('dblclick', () => { imgState.scale = imgState.baseScale; imgState.x = imgState.y = 0; applyImgTransform(); });
+            });
+        }
+        function closeImageModal() { playSfx('close'); activeModalImage = null; renderOverlay(); }
+
+        function openBackupModal() { playSfx('click'); backupModalOpen = true; renderOverlay(); }
+        function closeBackupModal() { playSfx('close'); backupModalOpen = false; renderOverlay(); }
+        function exportDatabaseJson() {
+            const a = document.createElement('a');
+            a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2));
+            a.download = `macos_backup_${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(a); a.click(); a.remove();
+        }
+        function importDatabaseJson(e) {
+            const f = e.target.files?.[0]; if (!f) return;
+            const r = new FileReader();
+            r.onload = async (ev) => {
+                try { const d = JSON.parse(ev.target.result); if (d?.zamestnanci) { state = d; await saveCloudState(); backupModalOpen = false; renderAll(); showToast("Záloha obnovena."); } }
+                catch (err) { playSfx('error'); showToast("Chyba JSON."); }
+            };
+            r.readAsText(f);
+        }
+
+        // Kasa
+        let kasaCart = [], kasaPayment = '-';
+        const kasaProducts = [
+            { name: "Chicano Burger", price: 130 }, { name: "Hot-Dog", price: 120 },
+            { name: "Hranolky", price: 100 }, { name: "Domácí limonáda", price: 120 },
+            { name: "Pisswasser", price: 120 }, { name: "Sinsimito gold", price: 100 }
+        ];
+        function kasaAdd(p) { playSfx('click'); const ex = kasaCart.find(i => i.name === p.name); if (ex) ex.qty++; else kasaCart.push({ ...p, qty: 1 }); renderWindowContent('kasa'); }
+        function kasaQty(i, d) { playSfx('click'); if (!kasaCart[i]) return; kasaCart[i].qty += d; if (kasaCart[i].qty <= 0) kasaCart.splice(i, 1); renderWindowContent('kasa'); }
+        function kasaPay(m) {
+            kasaPayment = m;
+            const name = document.getElementById('macKasaClient')?.value.trim() || '';
+            const emp = state.zamestnanci.find(e => e.name.toLowerCase() === name.toLowerCase());
+            const total = kasaCart.reduce((s, i) => s + i.price * i.qty, 0);
+            if (emp && kasaCart.length) {
+                emp.zaznamy = emp.zaznamy || [];
+                emp.zaznamy.push({ id: Date.now(), title: `Kasa (${m}): ${total} $`, proofUrl: "" });
+                saveCloudState(); kasaCart = [];
+                showToast(`Uloženo do složky: ${emp.name}`);
+            }
+            renderWindowContent('kasa');
+        }
+        function renderKasa() {
+            const total = kasaCart.reduce((s, i) => s + i.price * i.qty, 0);
+            return `<div class="kasa-layout">
+                <div class="kasa-panel"><div class="kasa-section-title">Produkty</div><div class="kasa-grid">${kasaProducts.map(p => `<button class="kasa-product" onclick='kasaAdd(${JSON.stringify(p)})'>${p.name}<span>${p.price} $</span></button>`).join('')}</div></div>
+                <div class="kasa-panel"><div class="kasa-section-title">Účtenka</div>
+                    <input id="macKasaClient" class="kasa-client" placeholder="Jméno člena...">
+                    ${kasaCart.map((it, i) => `<div class="kasa-item"><span>${it.name} (${it.price * it.qty} $)</span><div class="kasa-qty"><button class="kasa-mini" onclick="kasaQty(${i},-1)">-</button><span>${it.qty}x</span><button class="kasa-mini" onclick="kasaQty(${i},1)">+</button></div></div>`).join('') || '<div style="opacity:.5;font-size:12px;">Prázdné</div>'}
+                    <div class="kasa-row total"><span>Celkem (${kasaPayment}):</span><span>${total} $</span></div>
+                    <div class="kasa-actions"><button class="kasa-btn" onclick="kasaPay('HOTOVĚ')">HOTOVĚ</button><button class="kasa-btn" onclick="kasaPay('FAKTURA')">FAKTURA</button><button class="kasa-btn bill" onclick="kasaCart=[];renderWindowContent('kasa');">VYČISTIT</button></div>
+                </div></div>`;
+        }
+
+        function saveGenericItem(cat) {
+            const author = getCurrentAuthorName();
+            const title = document.getElementById(`mac_${cat}_t`)?.value?.trim();
+            const desc = document.getElementById(`mac_${cat}_d`)?.value?.trim();
+            if (!title || !desc) { playSfx('error'); return; }
+            state[cat] = state[cat] || [];
+            if (editingItemId) {
+                const it = state[cat].find(i => i.id === editingItemId);
+                if (it) { it.title = title; it.desc = desc; it.text = desc; }
+                editingItemId = null;
+            } else state[cat].push({ id: Date.now(), author, title, desc, text: desc });
+            playSfx('open'); saveCloudState(); renderWindowContent(cat);
+        }
+        function deleteGenericItem(cat, id) {
+            playSfx('close');
+            state[cat] = (state[cat] || []).filter(i => i.id !== id);
+            saveCloudState(); renderWindowContent(cat);
+        }
+
+        function renderWindowContent(tabId) {
+            const container = document.getElementById(`winBody_${tabId}`);
+            if (!container) return;
+            if (tabId === 'livechat') {
+                container.innerHTML = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span style="font-size:11px;color:var(--muted);">Live synchronizace</span>
+                        ${state.isAdmin ? `<button class="edit-action-btn delete-action-btn" onclick="clearChatDatabase()">Smazat chat</button>` : ''}
+                    </div>
+                    <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:7px;">
+                        ${chatMessages.map(m => `<div class="chat-message ${m.isAdmin ? 'admin-msg' : ''}"><div class="chat-sender"><span>${m.sender}</span><span style="color:var(--muted);font-weight:400;">${m.time}</span></div><div>${m.text}</div></div>`).join('')}
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <textarea id="chatInputField" class="chat-input" placeholder="Napiš zprávu..."></textarea>
+                        <button class="primary-btn" onclick="sendChatMessage()">Odeslat</button>
+                    </div>`;
+                return;
+            }
+            if (tabId === 'kasa') { container.innerHTML = renderKasa(); return; }
+            if (tabId === 'freq') {
+                container.innerHTML = `<div class="terminal-card"><div class="terminal-title">Aktuální frekvence</div><div style="font-size:22px;margin:8px 0;">${state.currentFreq}</div><input id="macFreqInput" class="pager-edit-input" value="${state.currentFreq}"><button class="primary-btn" style="margin-top:8px;" onclick="state.currentFreq=document.getElementById('macFreqInput').value;saveCloudState();playSfx('open');renderAll();">Uložit</button></div>`;
+                return;
+            }
+            if (tabId === 'nastaveni_nicku') {
+                const nick = localStorage.getItem('pager_custom_ic_nick') || '';
+                container.innerHTML = `<div class="terminal-card"><div class="terminal-title">IC Přezdívka</div><input id="macNickInput" class="pager-edit-input" value="${nick}"><button class="primary-btn" style="margin-top:8px;" onclick="localStorage.setItem('pager_custom_ic_nick',document.getElementById('macNickInput').value.trim());playSfx('open');renderAll();showToast('Uloženo');">Uložit</button></div>`;
+                return;
+            }
+            if (tabId === 'zamestnanci') {
+                container.innerHTML = `<table><tr><th>Jméno</th><th>Telefon</th><th>Účet</th></tr>${(state.zamestnanci || []).map(e => `<tr><td>${e.name}</td><td>${e.phone || '-'}</td><td>${e.bank || '-'}</td></tr>`).join('')}</table>`;
+                return;
+            }
+            if (tabId === 'kontakty') {
+                container.innerHTML = `<table><tr><th>Jméno</th><th>Telefon</th><th>Poznámka</th></tr>${(state.kontakty || []).map(k => `<tr><td>${k.name}</td><td>${k.phone}</td><td>${k.note || '-'}</td></tr>`).join('')}</table>`;
+                return;
+            }
+            const items = state[tabId] || [];
+            const editItem = items.find(i => i.id === editingItemId);
+            container.innerHTML = `
+                <div class="simple-form-box">
+                    <input id="mac_${tabId}_t" class="pager-edit-input" placeholder="Nadpis" value="${editItem?.title || ''}">
+                    <textarea id="mac_${tabId}_d" class="pager-edit-input" placeholder="Text / popis">${editItem?.desc || editItem?.text || ''}</textarea>
+                    <button class="edit-action-btn save-action-btn" onclick="saveGenericItem('${tabId}')">${editingItemId ? 'Uložit změny' : '+ Přidat záznam'}</button>
+                </div>
+                ${items.map(it => `
+                    <div class="terminal-card">
+                        <div class="terminal-title">
+                            <span>${it.title}</span>
+                            <div class="action-buttons-group">
+                                <button class="edit-action-btn" onclick="editingItemId=${it.id};renderWindowContent('${tabId}')">Upravit</button>
+                                <button class="edit-action-btn delete-action-btn" onclick="deleteGenericItem('${tabId}',${it.id})">Smazat</button>
+                            </div>
+                        </div>
+                        <div style="white-space:pre-wrap;">${it.desc || it.text || ''}</div>
+                        ${(it.photos || []).filter(Boolean).map((ph, idx) => `<button class="edit-action-btn save-action-btn" style="margin-top:6px;margin-right:6px;" onclick="showImageModal('${ph.replace(/'/g, "\\'")}')">🔍 Foto ${idx+1}</button>`).join('')}
+                        ${it.photoUrl ? `<button class="edit-action-btn save-action-btn" style="margin-top:6px;" onclick="showImageModal('${it.photoUrl.replace(/'/g, "\\'")}')">🔍 Foto</button>` : ''}
+                    </div>
+                `).join('')}`;
+        }
+
+        function renderDesktopIcons() {
+            document.getElementById('desktopIcons').innerHTML = getVisibleTabs().map(t => `
+                <div class="desktop-icon" onclick="openWindow('${t.id}')">
+                    <div class="glyph">${t.icon}</div>
+                    <div class="label">${t.name}</div>
+                </div>`).join('');
+        }
+
+        function renderDock() {
+            document.getElementById('dock').innerHTML = getVisibleTabs().map(t => {
+                const isOpen = !!openWindows[t.id];
+                const hasDot = (t.id === 'oznameni' && state.hasUnreadAnnouncements) || (t.id === 'freq' && state.hasUnreadFreq);
+                return `<div class="dock-item ${isOpen ? 'open' : ''}" title="${t.name}" onclick="openWindow('${t.id}')">${t.icon}${hasDot ? '<span class="dot"></span>' : ''}</div>`;
+            }).join('');
+        }
+
+        function renderWindows() {
+            const layer = document.getElementById('windowsLayer');
+            layer.innerHTML = '';
+            Object.entries(openWindows).forEach(([tabId, meta]) => {
+                if (meta.minimized) return;
+                const tab = tabsList.find(t => t.id === tabId);
+                const win = document.createElement('div');
+                win.className = `window ${meta.maximized ? 'maximized' : ''}`;
+                win.dataset.tabId = tabId;
+                win.style.left = meta.x + 'px'; win.style.top = meta.y + 'px';
+                win.style.width = meta.w + 'px'; win.style.height = meta.h + 'px';
+                win.style.zIndex = meta.z;
+                win.innerHTML = `
+                    <div class="window-titlebar">
+                        <div class="traffic-lights">
+                            <button class="tl close" title="Zavřít" onclick="closeWindow('${tabId}')">×</button>
+                            <button class="tl min" title="Minimalizovat" onclick="minimizeWindow('${tabId}')">−</button>
+                            <button class="tl max" title="Maximalizovat" onclick="toggleMaximizeWindow('${tabId}')">+</button>
+                        </div>
+                        <div class="window-title">${tab?.icon || ''} ${tab?.name || tabId}</div>
+                        <div style="width:48px;"></div>
+                    </div>
+                    <div class="window-body" id="winBody_${tabId}"></div>`;
+                win.addEventListener('mousedown', () => focusWindow(tabId));
+                enableWindowDrag(win, tabId);
+                layer.appendChild(win);
+                renderWindowContent(tabId);
+            });
+        }
+
+        function renderOverlay() {
+            const layer = document.getElementById('overlayLayer');
+            if (activeModalImage) {
+                layer.innerHTML = `<div class="image-modal-overlay" onclick="if(event.target===this)closeImageModal()">
+                    <div class="image-modal-box">
+                        <div class="image-viewer-viewport" id="imageViewerViewport"><img id="modalZoomImg" src="${activeModalImage}"></div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <span id="modalZoomValue" style="font-size:12px;">100%</span>
+                            <button class="primary-btn" onclick="closeImageModal()">Zavřít</button>
+                        </div>
+                    </div></div>`;
+                return;
+            }
+            if (backupModalOpen) {
+                layer.innerHTML = `<div class="center-card">
+                    <h2>Záloha & Obnova</h2>
+                    <p style="color:var(--muted);margin:10px 0 16px;">Export a import cloudového stavu (JSON).</p>
+                    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                        <button class="primary-btn" onclick="exportDatabaseJson()">Stáhnout JSON</button>
+                        <input type="file" accept=".json" onchange="importDatabaseJson(event)">
+                        <button class="menu-btn" onclick="closeBackupModal()">Zavřít</button>
+                    </div>
+                </div>`;
+                return;
+            }
+            if (!state.isAuthenticated) {
+                layer.innerHTML = `<div class="center-card">
+                    <h2>MacBook Pro</h2>
+                    <p style="color:var(--muted);margin:10px 0 18px;">Připoj se přes Discord pro načtení sdílených dat.</p>
+                    <button class="primary-btn" onclick="loginWithDiscord()">Připojit přes Discord</button>
+                </div>`;
+                return;
+            }
+            if (!state.hasAccess || (RESTRICT_MACOS_TO_SELECTED_ROLES && !hasSelectedMacRole())) {
+                layer.innerHTML = `<div class="center-card">
+                    <h2 style="color:var(--red);">Přístup odepřen</h2>
+                    <p style="color:var(--muted);margin:10px 0 18px;">Nemáš oprávnění pro toto zařízení.</p>
+                    <button class="menu-btn danger" onclick="logoutDiscord()">Odhlásit</button>
+                </div>`;
+                return;
+            }
+            layer.innerHTML = '';
+        }
+
+        function renderHeader() {
+            const canSeeFreq = state.isAuthenticated && state.hasAccess && (!state.isMechanic || state.isAdmin || state.isServerAdmin);
+            document.getElementById('headerFreqDisplay').innerText = canSeeFreq ? state.currentFreq : '--- MHz';
+            const name = getCurrentAuthorName();
+            const badge = document.getElementById('roleBadge');
+            if (state.isAdmin) badge.innerText = `👑 Vedení · ${name}`;
+            else if (state.isSecretario) badge.innerText = `📋 Secretary · ${name}`;
+            else if (state.isKanto) badge.innerText = `📦 Treasurer · ${name}`;
+            else if (state.isSentto) badge.innerText = `🛤️ ROAD.CPT · ${name}`;
+            else if (state.isServerAdmin) badge.innerText = `🛡️ Admin · ${name}`;
+            else if (state.isAuthenticated) badge.innerText = `👤 ${name}`;
+            else badge.innerText = 'Nepřipojeno';
+            document.getElementById('logoutBtn').style.display = state.isAuthenticated ? 'inline-block' : 'none';
+            document.getElementById('backupBtn').style.display = state.isAdmin ? 'inline-block' : 'none';
+        }
+
+        function renderAll() {
+            renderHeader();
+            renderOverlay();
+            if (state.isAuthenticated && state.hasAccess && (!RESTRICT_MACOS_TO_SELECTED_ROLES || hasSelectedMacRole())) {
+                renderDesktopIcons(); renderDock(); renderWindows();
+            } else {
+                document.getElementById('desktopIcons').innerHTML = '';
+                document.getElementById('dock').innerHTML = '';
+                document.getElementById('windowsLayer').innerHTML = '';
+            }
+        }
+
+        async function init() {
+            await checkDiscordAuth();
+            if (supabaseClient) {
+                try {
+                    const { data } = await supabaseClient.from('app_data').select('data').eq('key', 'main_state').single();
+                    if (data?.data) applyCloudState(data.data);
+                    supabaseClient.channel('mac:app_data')
+                        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, (p) => {
+                            if (p.new?.key === 'main_state' && p.new.data) { applyCloudState(p.new.data); renderAll(); }
+                        }).subscribe();
+                    if (!state.isServerAdmin) {
+                        await fetchChatMessages(false);
+                        supabaseClient.channel('mac:chat')
+                            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat' }, () => fetchChatMessages(true))
+                            .subscribe();
+                    }
+                    document.getElementById('cloudStatus').innerText = 'LIVE';
+                } catch (e) { document.getElementById('cloudStatus').innerText = 'OFFLINE'; }
+            }
+            renderAll();
+            if (state.hasAccess && !Object.keys(openWindows).length) {
+                const first = getVisibleTabs()[0];
+                if (first) openWindow(first.id);
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
