@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Club Portal - IC Intranet</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg: #0b0e14;
+            --bg-elev: #111620;
+            --card: #151b26;
+            --card-hover: #1b2332;
+            --border: rgba(255, 255, 255, 0.10);
+            --border-strong: rgba(255, 255, 255, 0.18);
+            --text: #eef2f7;
+            --muted: #93a0b4;
+            --accent: #5ac8fa;
+            --green: #30d158;
+            --orange: #ff9f0a;
+            --red: #ff453a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background:
+                radial-gradient(circle at 50% -10%, rgba(90, 200, 250, 0.10), transparent 45%),
+                var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            position: sticky; top: 0; z-index: 20;
+            height: 56px;
+            background: rgba(11, 14, 20, 0.88);
+            backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; gap: 12px;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: 0.4px; }
+        .brand-tag { font-size: 11px; color: var(--muted); font-weight: 500; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+
+        .nav-tabs { display: flex; align-items: center; gap: 6px; }
+        .nav-btn {
+            background: transparent; border: 1px solid transparent; color: var(--muted);
+            padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        .nav-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+        .nav-btn.active { color: var(--text); background: rgba(90,200,250,0.12); border-color: rgba(90,200,250,0.32); }
+
+        .topbar-right { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+        .pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+        .pill.freq { color: var(--orange); border-color: rgba(255,159,10,0.32); background: rgba(255,159,10,0.08); }
+        .led { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+        .btn {
+            background: var(--card); border: 1px solid var(--border-strong); color: var(--text);
+            padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        .btn:hover { background: var(--card-hover); }
+        .btn.primary { background: var(--accent); color: #071019; border-color: transparent; }
+        .btn.danger { color: #ff8a95; border-color: rgba(255,69,58,0.35); }
+
+        .container { width: min(1240px, 94vw); margin: 24px auto 48px; flex: 1; display: flex; flex-direction: column; gap: 18px; }
+        .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+        .page-title { font-size: 24px; font-weight: 700; letter-spacing: -0.2px; }
+        .page-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+        .portal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+        .portal-grid.compact { grid-template-columns: 1fr; gap: 8px; }
+
+        .module-card {
+            background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+            padding: 16px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .module-card:hover { background: var(--card-hover); border-color: var(--border-strong); }
+        .portal-grid.compact .module-card { flex-direction: row; align-items: center; justify-content: space-between; padding: 12px 16px; }
+        .module-top { display: flex; justify-content: space-between; align-items: center; }
+        .module-icon { font-size: 20px; }
+        .module-name { font-weight: 700; font-size: 14px; }
+        .module-meta { font-size: 12px; color: var(--muted); }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+
+        .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+        .form-box { display: flex; flex-direction: column; gap: 8px; background: rgba(0,0,0,0.22); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+        .input, .textarea {
+            width: 100%; background: var(--bg-elev); border: 1px solid var(--border);
+            border-radius: 8px; color: var(--text); padding: 9px 12px; font-size: 13px; font-family: inherit; outline: none;
+        }
+        .input:focus, .textarea:focus { border-color: var(--accent); }
+        .textarea { min-height: 70px; resize: vertical; }
+
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+        th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+
+        .chat-feed { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+        .msg { background: var(--bg-elev); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; font-size: 13px; white-space: pre-wrap; }
+        .msg.admin { border-left-color: var(--orange); }
+        .msg-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+        .msg-author { color: var(--text); font-weight: 700; }
+
+        .kasa-layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+        .kasa-cat { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin: 10px 0 6px; letter-spacing: 0.5px; }
+        .kasa-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .prod-btn {
+            background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+            color: var(--text); padding: 10px; text-align: left; cursor: pointer; font-size: 12px;
+        }
+        .prod-btn:hover { border-color: var(--accent); }
+        .prod-btn span { display: block; color: var(--green); font-weight: 700; margin-top: 4px; }
+        .kasa-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg-elev); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+        .qty { display: flex; align-items: center; gap: 6px; }
+        .summary-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin: 4px 0; }
+        .summary-row.total { color: var(--text); font-weight: 700; font-size: 16px; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+        .kasa-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        .kasa-actions .wide { grid-column: 1 / -1; }
+        .bill-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--bg-elev); border-radius: 8px; margin-bottom: 6px; font-size: 12px; }
+
+        .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid rgba(48,209,88,0.35); background: rgba(48,209,88,0.10); color: #8ff5aa; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+        .notice.warn { border-color: rgba(255,159,10,0.4); background: rgba(255,159,10,0.10); color: #ffd180; }
+
+        .auth-box { max-width: 460px; margin: 80px auto; text-align: center; }
+        .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+        .modal-card { background: var(--card); border: 1px solid var(--border-strong); border-radius: 14px; padding: 16px; width: min(860px, 95vw); display: flex; flex-direction: column; gap: 12px; }
+        .modal-card img { max-height: 70vh; object-fit: contain; border-radius: 8px; background: #07090d; }
+
+        @media (max-width: 860px) {
+            .kasa-layout { grid-template-columns: 1fr; }
+            .kasa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .nav-tabs { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">
+            <span>CLUB PORTAL</span>
+            <span class="brand-tag">IC INTRANET</span>
+        </div>
+        <nav class="nav-tabs" id="topNav">
+            <button class="nav-btn active" data-view="overview" onclick="setView('overview')">Přehled</button>
+            <button class="nav-btn" data-view="kasa" onclick="openModule('kasa')">Kasa</button>
+            <button class="nav-btn" data-view="livechat" onclick="openModule('livechat')">Live Chat</button>
+            <button class="nav-btn" data-view="zamestnanci" onclick="openModule('zamestnanci')">Složky členů</button>
+        </nav>
+        <div class="topbar-right">
+            <span class="pill freq" id="freqPill">FREQ: <strong id="freqVal">--- MHz</strong></span>
+            <span class="pill"><span class="led"></span><span id="cloudStatus">LIVE</span></span>
+            <span class="pill" id="rolePill">Odpojeno</span>
+            <button class="btn" id="backupBtn" style="display:none;" onclick="openBackupModal()">Záloha</button>
+            <button class="btn danger" id="logoutBtn" style="display:none;" onclick="logoutDiscord()">Odpojit</button>
+        </div>
+    </header>
+
+    <main class="container" id="appRoot"></main>
+    <div id="modalRoot"></div>
+
+    <script>
+        const SUPABASE_URL = 'https://cwjhohrxadgyrfonoitl.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3amhvaHJ4YWRneXJmb25vaXRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MTI2MDUsImV4cCI6MjEwNTM4ODYwNX0.vba_lEHp1xeh49MczvO6dHyUjUYK3BkmWMKoE1PXU1k';
+
+        const DISCORD_CLIENT_ID = "1550863063538733207";
+        const DISCORD_GUILD_ID = "1552778056219893862";
+
+        const MIEMBRO_ROLE = "1552778056219893867";
+        const ADMIN_ROLES = ["1552778056228278367", "1552778056228278366"];
+        const SECRETARIO_ROLE = "1552778056219893869";
+        const KANTO_ROLE = "1552778056219893870";
+        const SENTTO_ROLE = "1552778056219893871";
+        const SERVER_ADMIN_ROLE = "1552778056219893864";
+        const MECHANIC_ROLE = "1569073934769586186";
+        const CHAT_ROLE = "1584732193345900625";
+
+        let supabaseClient = null;
+        try { supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+
+        const modulesList = [
+            { id: 'livechat', icon: '💬', name: 'Live Chat', desc: 'Komunikace členů v reálném čase' },
+            { id: 'kasa', icon: '💰', name: 'Kasa', desc: 'Pokladna, slevy, provize 15 % a účty' },
+            { id: 'zamestnanci', icon: '👥', name: 'Složky členů', desc: 'Osobní údaje, záznamy a důkazy' },
+            { id: 'kontakty', icon: '📞', name: 'Kontakty', desc: 'Telefonní seznam a poznámky' },
+            { id: 'nastaveni_nicku', icon: '✏️', name: 'Přezdívka', desc: 'Nastavení IC jména pro zápisy' },
+            { id: 'oznameni', icon: '📢', name: 'Oznámení', desc: 'Oficiální zprávy vedení' },
+            { id: 'freq', icon: '📻', name: 'Frekvence', desc: 'Aktuální rádiová frekvence' },
+            { id: 'info', icon: 'ℹ️', name: 'Info', desc: 'Lokace a provozní informace' },
+            { id: 'falesna_identita', icon: '🕵️', name: 'Identity', desc: 'Krycí doklady a postupy' },
+            { id: 'slozky', icon: '📁', name: 'Složky', desc: 'Dokumentace a fotodokumentace' },
+            { id: 'formace', icon: '🛡️', name: 'Formace', desc: 'Sestavy a přesuny' },
+            { id: 'ucetni_kniha', icon: '📖', name: 'Účetní kniha', desc: 'Přehled pohybů a financí' },
+            { id: 'archiv', icon: '🗄️', name: 'Archiv', desc: 'Starší záznamy' },
+            { id: 'kaple', icon: '⛪', name: 'Kaple', desc: 'Zápisy z porad' },
+            { id: 'slevy', icon: '🏷️', name: 'Slevy', desc: 'Aktuální slevové akce' },
+            { id: 'info_dilna', icon: '🛠️', name: 'Info dílna', desc: 'Pokyny pro mechaniky' },
+            { id: 'pd_opravy', icon: '🔧', name: 'PD opravy', desc: 'Záznamy oprav pro PD' },
+            { id: 'ems_opravy', icon: '🚑', name: 'EMS opravy', desc: 'Záznamy oprav pro EMS' },
+            { id: 'fd_opravy', icon: '🚒', name: 'FD opravy', desc: 'Záznamy oprav pro FD' },
+            { id: 'pujcky', icon: '🤝', name: 'Půjčky', desc: 'Evidence půjček [Vedení]' },
+            { id: 'pokuty', icon: '⚠️', name: 'Pokuty', desc: 'Evidence pokut [Vedení]' },
+            { id: 'prodej_meth', icon: '💲', name: 'Prodej výfuků', desc: 'Přehled prodejů [Vedení]' },
+            { id: 'vyrobni_postup', icon: '⚙️', name: 'Výrobní postup', desc: 'Ceník a postupy [Vedení]' }
+        ];
+
+        let currentView = 'overview';
+        let activeModule = null;
+        let compactCards = JSON.parse(localStorage.getItem('portal_compact_cards') || 'false');
+        let userDiscordRoles = [];
+        let editingId = null, selectedEmployeeId = null, editingContactId = null, editingEmpRecordId = null;
+        let modalImage = null, backupModal = false;
+        let chatMessages = [], knownChatIds = new Set(), isFirstChatFetch = true;
+
+        let state = {
+            isAuthenticated: false, hasAccess: false, isAdmin: false, isSecretario: false,
+            isKanto: false, isSentto: false, isServerAdmin: false, isMechanic: false, isChatRole: false,
+            discordUser: null, hasUnreadAnnouncements: true, hasUnreadFreq: true, currentFreq: "112.5 MHz",
+            slozky: [], formace: [], ucetni_kniha: [], archiv: [], prodej_meth: [], vyrobni_postup: [],
+            slevy: [], info_dilna: [], pd_opravy: [], ems_opravy: [], fd_opravy: [],
+            zamestnanci: [{ id: 1, name: "John Doe", ownerDiscord: "", phone: "555-0142", bank: "123456789/0100", zaznamy: [] }],
+            oznameni: [], info: [], falesna_identita: [], kaple: [], parking: [], pujcky: [], pokuty: [], kontakty: []
+        };
+
+        const kasaProducts = [
+            { name: "Chicano Burger", price: 130, cost: 80, category: "jidlo" },
+            { name: "Hot-Dog", price: 120, cost: 80, category: "jidlo" },
+            { name: "Hranolky", price: 100, cost: 80, category: "jidlo" },
+            { name: "Domácí limonáda", price: 120, cost: 80, category: "nealko" },
+            { name: "Pisswasser", price: 120, cost: 60, category: "pivo" },
+            { name: "Patriot", price: 120, cost: 60, category: "pivo" },
+            { name: "Logger", price: 120, cost: 60, category: "pivo" },
+            { name: "Sinsimito gold", price: 100, cost: 47, category: "alko" },
+            { name: "Sinsimito silver", price: 100, cost: 47, category: "alko" },
+            { name: "Vodka Nogo", price: 100, cost: 47, category: "alko" },
+            { name: "Macbeth (whiskey)", price: 100, cost: 47, category: "alko" }
+        ];
+        const kasaCategoryNames = { jidlo: "🍔 Jídlo", nealko: "🥤 Nealko", pivo: "🍺 Pivo", alko: "🥃 Panáky (50ml)" };
+        let kasaCart = [], kasaDiscount = 0, kasaPayment = '-', kasaActiveBill = -1;
+        let kasaBills = JSON.parse(localStorage.getItem('chicanoCustomsOpenBills') || '[]');
+        let kasaNotice = null, showCustomForm = false, showDiscountForm = false;
+
+        function getVisibleModules() {
+            const hiddenForServerAdmin = ['formace', 'falesna_identita', 'info', 'livechat', 'kasa', 'oznameni', 'slozky', 'prodej_meth', 'vyrobni_postup', 'ucetni_kniha', 'archiv'];
+            return modulesList.filter(m => {
+                if (state.isServerAdmin && hiddenForServerAdmin.includes(m.id)) return false;
+                if (state.isChatRole && !state.isAdmin && !state.isServerAdmin && !state.isMechanic && !state.isSecretario && !state.isKanto && !state.isSentto) {
+                    return ['livechat', 'nastaveni_nicku', 'zamestnanci', 'kontakty', 'oznameni', 'info', 'freq'].includes(m.id);
+                }
+                if (m.id === 'vyrobni_postup' && !state.isAdmin) return false;
+                if (!state.isAdmin && !state.isServerAdmin && ['pujcky', 'pokuty', 'prodej_meth'].includes(m.id)) return false;
+                if (m.id === 'ucetni_kniha' && !state.isAdmin && !state.isServerAdmin && !state.isKanto) return false;
+                if (m.id === 'archiv' && !state.isAdmin && !state.isServerAdmin && !state.isSecretario) return false;
+                if (state.isMechanic && !state.isAdmin && !state.isServerAdmin) {
+                    return ['nastaveni_nicku', 'zamestnanci', 'slevy', 'info_dilna', 'pd_opravy', 'ems_opravy', 'fd_opravy'].includes(m.id);
+                }
+                return true;
+            });
+        }
+
+        function getCurrentAuthorName() {
+            const savedNick = localStorage.getItem('pager_custom_ic_nick');
+            if (savedNick) return savedNick;
+            return state.isServerAdmin ? (state.discordUser || "Admin") : (state.discordUser || "Neznámý člen");
+        }
+
+        function loginWithDiscord() {
+            const r = encodeURIComponent(window.location.href.split('#')[0].split('?')[0]);
+            window.location.href = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${r}&response_type=token&scope=${encodeURIComponent("identify guilds.members.read")}`;
+        }
+        function logoutDiscord() {
+            localStorage.removeItem('pager_user_session');
+            localStorage.removeItem('pager_custom_ic_nick');
+            window.location.href = window.location.pathname;
+        }
+
+        async function processAndVerifyToken(accessToken) {
+            try {
+                const userRes = await fetch('https://discord.com/api/users/@me', { headers: { authorization: `Bearer ${accessToken}` } });
+                if (!userRes.ok) return false;
+                const userData = await userRes.json();
+                const memberRes = await fetch(`https://discord.com/api/users/@me/guilds/${DISCORD_GUILD_ID}/member`, { headers: { authorization: `Bearer ${accessToken}` } });
+                let hasAccess = false, isAdmin = false, isSecretario = false, isKanto = false, isSentto = false, isServerAdmin = false, isMechanic = false, isChatRole = false;
+                if (memberRes.ok) {
+                    const memberData = await memberRes.json();
+                    userDiscordRoles = memberData.roles || [];
+                    isAdmin = userDiscordRoles.some(r => ADMIN_ROLES.includes(r));
+                    isSecretario = !isAdmin && userDiscordRoles.includes(SECRETARIO_ROLE);
+                    isKanto = !isAdmin && userDiscordRoles.includes(KANTO_ROLE);
+                    isSentto = !isAdmin && userDiscordRoles.includes(SENTTO_ROLE);
+                    isServerAdmin = userDiscordRoles.includes(SERVER_ADMIN_ROLE);
+                    isMechanic = userDiscordRoles.includes(MECHANIC_ROLE);
+                    isChatRole = userDiscordRoles.includes(CHAT_ROLE);
+                    hasAccess = isServerAdmin || userDiscordRoles.includes(MIEMBRO_ROLE) || isAdmin || isSecretario || isKanto || isSentto || isMechanic || isChatRole;
+                }
+                Object.assign(state, { discordUser: userData.username, isAuthenticated: true, hasAccess, isAdmin, isSecretario, isKanto, isSentto, isServerAdmin, isMechanic, isChatRole });
+                localStorage.setItem('pager_user_session', JSON.stringify({ isAuthenticated: true, hasAccess, isAdmin, isSecretario, isKanto, isSentto, isServerAdmin, isMechanic, isChatRole, discordUser: userData.username, roles: userDiscordRoles, token: accessToken }));
+                return true;
+            } catch (e) { return false; }
+        }
+
+        async function checkAuth() {
+            const token = new URLSearchParams(window.location.hash.slice(1)).get('access_token');
+            if (token) { window.history.pushState({}, document.title, window.location.pathname); await processAndVerifyToken(token); return; }
+            const saved = localStorage.getItem('pager_user_session');
+            if (saved) { try { const d = JSON.parse(saved); if (d.token) await processAndVerifyToken(d.token); } catch (e) {} }
+        }
+
+        function applyCloudState(cloud) {
+            Object.keys(cloud).forEach(k => {
+                if (!['isAuthenticated','hasAccess','isAdmin','isSecretario','isKanto','isSentto','isServerAdmin','isMechanic','isChatRole','discordUser'].includes(k)) {
+                    state[k] = cloud[k] ?? state[k];
+                }
+            });
+        }
+        async function saveCloudState() {
+            if (!supabaseClient || !state.hasAccess || state.isServerAdmin) return;
+            try { await supabaseClient.from('app_data').upsert({ key: 'main_state', data: state }); } catch (e) {}
+        }
+
+        async function fetchChat(shouldRender = false) {
+            if (!supabaseClient || state.isServerAdmin) return;
+            try {
+                const { data } = await supabaseClient.from('chat').select('*').order('created_at', { ascending: true });
+                if (!data) return;
+                chatMessages = data.map(m => ({ id: m.id, sender: m.sender, text: m.text, isAdmin: m.is_admin, time: new Date(m.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }));
+                if (shouldRender && activeModule === 'livechat') render();
+            } catch (e) {}
+        }
+        async function sendChat() {
+            const el = document.getElementById('chatInput');
+            if (!el?.value.trim() || state.isServerAdmin) return;
+            const text = el.value.trim(); el.value = '';
+            if (supabaseClient) await supabaseClient.from('chat').insert([{ sender: getCurrentAuthorName(), text, is_admin: state.isAdmin }]);
+            await fetchChat(true);
+        }
+
+        function setView(view) { currentView = view; activeModule = null; editingId = null; render(); }
+        function openModule(id) {
+            if (!getVisibleModules().some(m => m.id === id)) return;
+            if (id === 'oznameni') state.hasUnreadAnnouncements = false;
+            if (id === 'freq') state.hasUnreadFreq = false;
+            currentView = 'module'; activeModule = id; editingId = null; selectedEmployeeId = null;
+            render();
+            if (id === 'livechat') fetchChat(true);
+        }
+        function toggleCompact() { compactCards = !compactCards; localStorage.setItem('portal_compact_cards', JSON.stringify(compactCards)); render(); }
+
+        function kasaTotals() {
+            const sub = kasaCart.reduce((s, i) => s + i.price * i.qty, 0);
+            const cost = kasaCart.reduce((s, i) => s + (i.cost || 0) * i.qty, 0);
+            const discount = sub * (kasaDiscount / 100);
+            const total = sub - discount;
+            return { sub, cost, discount, total, profit: total - cost, bartender: total * 0.15 };
+        }
+        function kasaAdd(p) { const ex = kasaCart.find(i => i.name === p.name && i.price === p.price); if (ex) ex.qty++; else kasaCart.push({ ...p, qty: 1 }); render(); }
+        function kasaQty(i, d) { if (!kasaCart[i]) return; kasaCart[i].qty += d; if (kasaCart[i].qty <= 0) kasaCart.splice(i, 1); render(); }
+        function kasaPay(m) {
+            kasaPayment = m;
+            const clientName = document.getElementById('kasaClient')?.value.trim() || '';
+            if (!kasaCart.length) { kasaNotice = { text: 'Účtenka je prázdná.', warn: true }; render(); return; }
+            const emp = state.zamestnanci.find(e => e.name.toLowerCase() === clientName.toLowerCase());
+            if (!emp) { kasaNotice = { text: `Zaměstnanec "${clientName || 'neuvedeno'}" nebyl nalezen.`, warn: true }; render(); return; }
+            const t = kasaTotals();
+            const itemsSummary = kasaCart.map(i => `${i.qty}x ${i.name}`).join(', ');
+            emp.zaznamy = emp.zaznamy || [];
+            emp.zaznamy.push({ id: Date.now(), title: `Platba (${m}): ${t.total.toFixed(0)} $ | Provize: ${t.bartender.toFixed(0)} $ [${itemsSummary}]`, proofUrl: '' });
+            saveCloudState();
+            kasaCart = []; kasaDiscount = 0; kasaPayment = '-'; kasaActiveBill = -1;
+            kasaNotice = { text: `Zapsáno do složky člena: ${emp.name}`, warn: false };
+            render();
+        }
+        function kasaApplyDiscount(v) { const n = parseInt(v, 10); if (isNaN(n) || n < 0 || n > 100) return; kasaDiscount = n; showDiscountForm = false; kasaNotice = { text: `Sleva ${n}% aplikována.`, warn: false }; render(); }
+        function kasaSaveCustom() {
+            const name = document.getElementById('cName')?.value.trim();
+            const price = parseFloat(document.getElementById('cPrice')?.value);
+            const cost = parseFloat(document.getElementById('cCost')?.value) || 0;
+            if (!name || isNaN(price)) return;
+            kasaAdd({ name, price, cost, category: 'jidlo' });
+            showCustomForm = false; render();
+        }
+        function kasaSaveBill() {
+            const name = document.getElementById('kasaClient')?.value.trim();
+            if (!name || !kasaCart.length) { kasaNotice = { text: 'Zadej jméno a položky.', warn: true }; render(); return; }
+            const t = kasaTotals();
+            const bill = { name, items: [...kasaCart], total: t.total.toFixed(0), discount: kasaDiscount, payment: kasaPayment };
+            if (kasaActiveBill > -1) kasaBills[kasaActiveBill] = bill; else kasaBills.push(bill);
+            localStorage.setItem('chicanoCustomsOpenBills', JSON.stringify(kasaBills));
+            kasaCart = []; kasaDiscount = 0; kasaPayment = '-'; kasaActiveBill = -1;
+            kasaNotice = { text: 'Účtenka uložena do otevřených účtů.', warn: false };
+            render();
+        }
+        function kasaReopen(i) { const b = kasaBills[i]; if (!b) return; kasaCart = [...b.items]; kasaDiscount = b.discount || 0; kasaPayment = b.payment || '-'; kasaActiveBill = i; render(); }
+        function kasaDeleteBill(i) { if (kasaActiveBill === i) kasaActiveBill = -1; kasaBills.splice(i, 1); localStorage.setItem('chicanoCustomsOpenBills', JSON.stringify(kasaBills)); render(); }
+
+        function saveGeneric(cat) {
+            const title = document.getElementById('gTitle')?.value.trim() || '';
+            const desc = document.getElementById('gDesc')?.value.trim() || '';
+            const photoUrl = document.getElementById('gPhoto')?.value.trim() || '';
+            if (!title && !desc) return;
+            state[cat] = state[cat] || [];
+            if (editingId !== null) {
+                const it = state[cat].find(x => Number(x.id) === Number(editingId));
+                if (it) { it.title = title; it.desc = desc; it.text = desc; it.photoUrl = photoUrl; }
+                editingId = null;
+            } else {
+                state[cat].push({ id: Date.now(), author: getCurrentAuthorName(), title: title || 'Záznam', desc, text: desc, photoUrl });
+            }
+            saveCloudState(); render();
+        }
+        function deleteGeneric(cat, id) { state[cat] = (state[cat] || []).filter(x => Number(x.id) !== Number(id)); saveCloudState(); render(); }
+
+        function openBackupModal() { backupModal = true; renderModal(); }
+        function exportJson() { const a = document.createElement('a'); a.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(state, null, 2)); a.download = `club_backup_${new Date().toISOString().slice(0,10)}.json`; a.click(); }
+        function importJson(e) { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = async ev => { const d = JSON.parse(ev.target.result); if (d?.zamestnanci) { state = d; await saveCloudState(); backupModal = false; renderModal(); render(); } }; r.readAsText(f); }
+
+        function renderModal() {
+            const root = document.getElementById('modalRoot');
+            if (modalImage) {
+                root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this){modalImage=null;renderModal();}"><div class="modal-card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>Náhled důkazu</strong><button class="btn" onclick="modalImage=null;renderModal();">Zavřít</button></div><img src="${modalImage}" alt="Důkaz"></div></div>`;
+                return;
+            }
+            if (backupModal) {
+                root.innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this){backupModal=false;renderModal();}"><div class="modal-card" style="max-width:460px;text-align:center;"><h3>Záloha a obnova</h3><div style="display:flex;gap:8px;justify-content:center;margin-top:8px;"><button class="btn primary" onclick="exportJson()">Export JSON</button><input type="file" accept=".json" onchange="importJson(event)"><button class="btn" onclick="backupModal=false;renderModal();">Zavřít</button></div></div></div>`;
+                return;
+            }
+            root.innerHTML = '';
+        }
+
+        function renderTopbar() {
+            const canFreq = state.isAuthenticated && state.hasAccess && (!state.isMechanic || state.isAdmin || state.isServerAdmin);
+            document.getElementById('freqVal').innerText = canFreq ? state.currentFreq : '--- MHz';
+            document.getElementById('rolePill').innerText = state.isAuthenticated ? `${getCurrentAuthorName()}${state.isAdmin ? ' · Vedení' : state.isServerAdmin ? ' · Admin' : ''}` : 'Odpojeno';
+            document.getElementById('logoutBtn').style.display = state.isAuthenticated ? 'inline-block' : 'none';
+            document.getElementById('backupBtn').style.display = state.isAdmin ? 'inline-block' : 'none';
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === currentView || (currentView === 'module' && b.dataset.view === activeModule)));
+        }
+
+        function renderKasaView() {
+            const t = kasaTotals();
+            let html = '';
+            if (kasaNotice) html += `<div class="notice ${kasaNotice.warn ? 'warn' : ''}"><span>${kasaNotice.text}</span><button class="btn" onclick="kasaNotice=null;render();">OK</button></div>`;
+            html += `<div class="kasa-layout"><div class="panel"><h3>Pokladna</h3>`;
+            for (const cat of ['jidlo','nealko','pivo','alko']) {
+                html += `<div class="kasa-cat">${kasaCategoryNames[cat]}</div><div class="kasa-grid">`;
+                kasaProducts.filter(p => p.category === cat).forEach(p => {
+                    html += `<button class="prod-btn" onclick='kasaAdd(${JSON.stringify(p)})'>${p.name}<span>${p.price} $</span></button>`;
+                });
+                html += `</div>`;
+            }
+            html += `<div style="margin-top:10px;"><button class="btn" onclick="showCustomForm=!showCustomForm;render();">+ Vlastní položka</button></div>`;
+            if (showCustomForm) {
+                html += `<div class="form-box" style="margin-top:8px;"><input id="cName" class="input" placeholder="Název"><input id="cPrice" type="number" class="input" placeholder="Prodejní cena"><input id="cCost" type="number" class="input" placeholder="Nákupní cena"><button class="btn primary" onclick="kasaSaveCustom()">Přidat</button></div>`;
+            }
+            html += `</div><div class="panel"><h3>Účtenka</h3><input id="kasaClient" class="input" placeholder="Jméno člena pro zápis..." value="${kasaActiveBill > -1 ? (kasaBills[kasaActiveBill]?.name || '') : ''}"><div>`;
+            if (!kasaCart.length) html += `<div class="module-meta" style="padding:12px 0;">Účtenka je prázdná.</div>`;
+            kasaCart.forEach((it, i) => {
+                html += `<div class="kasa-item"><div><strong>${it.name}</strong><div class="module-meta">${it.price * it.qty} $</div></div><div class="qty"><button class="btn" onclick="kasaQty(${i},-1)">-</button><span>${it.qty}x</span><button class="btn" onclick="kasaQty(${i},1)">+</button></div></div>`;
+            });
+            html += `</div>`;
+            if (showDiscountForm) {
+                html += `<div class="form-box"><div style="display:flex;gap:6px;">${[10,15,20,50].map(v => `<button class="btn" onclick="kasaApplyDiscount(${v})">${v}%</button>`).join('')}</div><input id="discVal" type="number" class="input" value="${kasaDiscount}"><button class="btn primary" onclick="kasaApplyDiscount(document.getElementById('discVal').value)">Použít</button></div>`;
+            }
+            html += `<div class="summary-row"><span>Náklady firmy:</span><span>${t.cost.toFixed(0)} $</span></div><div class="summary-row"><span>Čistý zisk:</span><span>${t.profit.toFixed(0)} $</span></div><div class="summary-row"><span>Provize barmana (15%):</span><span>${t.bartender.toFixed(0)} $</span></div><div class="summary-row"><span>Sleva (${kasaDiscount}%):</span><span>-${t.discount.toFixed(0)} $</span></div><div class="summary-row total"><span>Celkem:</span><span>${t.total.toFixed(0)} $</span></div>`;
+            html += `<div class="kasa-actions"><button class="btn" onclick="showDiscountForm=!showDiscountForm;render();">Sleva %</button><button class="btn primary" onclick="kasaPay('HOTOVĚ')">Hotově</button><button class="btn" onclick="kasaPay('FAKTURA')">Faktura</button><button class="btn wide" onclick="kasaSaveBill()">Uložit do otevřených účtů</button></div>`;
+            html += `<div style="margin-top:12px;"><div class="kasa-cat">Otevřené účty (${kasaBills.length})</div>`;
+            kasaBills.forEach((b, i) => {
+                html += `<div class="bill-row"><div><strong>${b.name}</strong> · ${b.total} $</div><div style="display:flex;gap:6px;"><button class="btn" onclick="kasaReopen(${i})">Otevřít</button><button class="btn danger" onclick="kasaDeleteBill(${i})">Smazat</button></div></div>`;
+            });
+            return html + `</div></div></div>`;
+        }
+
+        function render() {
+            renderTopbar();
+            const root = document.getElementById('appRoot');
+            if (!state.isAuthenticated) {
+                root.innerHTML = `<div class="panel auth-box"><h2>Přihlášení do portálu</h2><p class="page-sub">Ověř přístup přes Discord pro načtení klubových modulů.</p><button class="btn primary" style="margin-top:16px;" onclick="loginWithDiscord()">Připojit přes Discord</button></div>`;
+                return;
+            }
+            if (!state.hasAccess) {
+                root.innerHTML = `<div class="panel auth-box"><h2 style="color:var(--red);">Přístup odepřen</h2><p class="page-sub">Tento účet nemá oprávnění pro vstup.</p></div>`;
+                return;
+            }
+
+            if (currentView === 'overview') {
+                const visible = getVisibleModules();
+                root.innerHTML = `
+                    <div class="page-head">
+                        <div><div class="page-title">Dostupné moduly</div><div class="page-sub">Vyber sekci nebo přepni zobrazení karet.</div></div>
+                        <button class="btn" onclick="toggleCompact()">${compactCards ? 'Mřížka' : 'Kompaktní seznam'}</button>
+                    </div>
+                    <div class="portal-grid ${compactCards ? 'compact' : ''}">
+                        ${visible.map(m => {
+                            const dot = (m.id === 'oznameni' && state.hasUnreadAnnouncements) || (m.id === 'freq' && state.hasUnreadFreq) ? '<span class="dot"></span>' : '';
+                            return `<div class="module-card" onclick="openModule('${m.id}')"><div class="module-top"><span class="module-icon">${m.icon}</span>${dot}</div><div><div class="module-name">${m.name}</div><div class="module-meta">${m.desc}</div></div></div>`;
+                        }).join('')}
+                    </div>`;
+                return;
+            }
+
+            const mod = modulesList.find(m => m.id === activeModule);
+            let body = '';
+            if (activeModule === 'kasa') {
+                body = renderKasaView();
+            } else if (activeModule === 'livechat') {
+                body = `<div class="panel"><div class="chat-feed">${chatMessages.map(m => `<div class="msg ${m.isAdmin ? 'admin' : ''}"><div class="msg-head"><span class="msg-author">${m.sender}</span><span>${m.time}</span></div><div>${m.text}</div></div>`).join('')}</div><div style="display:flex;gap:8px;"><input id="chatInput" class="input" placeholder="Napiš zprávu..." onkeydown="if(event.key==='Enter')sendChat()"><button class="btn primary" onclick="sendChat()">Odeslat</button></div></div>`;
+            } else if (activeModule === 'nastaveni_nicku') {
+                body = `<div class="panel"><div class="form-box"><input id="nickInput" class="input" value="${(localStorage.getItem('pager_custom_ic_nick') || '').replace(/"/g,'&quot;')}" placeholder="IC přezdívka"><button class="btn primary" onclick="localStorage.setItem('pager_custom_ic_nick',document.getElementById('nickInput').value.trim());render();">Uložit</button></div></div>`;
+            } else if (activeModule === 'freq') {
+                body = `<div class="panel"><div class="form-box"><input id="freqInput" class="input" value="${state.currentFreq}"><button class="btn primary" onclick="state.currentFreq=document.getElementById('freqInput').value;saveCloudState();render();">Uložit frekvenci</button></div></div>`;
+            } else if (activeModule === 'zamestnanci') {
+                if (selectedEmployeeId !== null) {
+                    const emp = state.zamestnanci.find(e => Number(e.id) === Number(selectedEmployeeId));
+                    body = `<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>${emp?.name || ''}</strong><button class="btn" onclick="selectedEmployeeId=null;render();">← Zpět</button></div><div class="module-meta">Tel: ${emp?.phone || '-'} · Účet: ${emp?.bank || '-'}</div>${(emp?.zaznamy || []).map(z => `<div class="msg"><div class="msg-head"><span>Záznam</span>${z.proofUrl ? `<button class="btn" onclick="modalImage='${z.proofUrl.replace(/'/g,"\\'")}';renderModal();">Foto</button>` : ''}</div><div>${z.title}</div></div>`).join('')}</div>`;
+                } else {
+                    body = `<div class="panel"><table><tr><th>Jméno</th><th>Telefon</th><th>Účet</th><th>Akce</th></tr>${state.zamestnanci.map(e => `<tr><td>${e.name}</td><td>${e.phone || '-'}</td><td>${e.bank || '-'}</td><td><button class="btn" onclick="selectedEmployeeId=${e.id};render();">Otevřít</button></td></tr>`).join('')}</table></div>`;
+                }
+            } else {
+                const items = Array.isArray(state[activeModule]) ? state[activeModule] : [];
+                const edit = items.find(i => Number(i.id) === Number(editingId));
+                body = `<div class="panel"><div class="form-box"><input id="gTitle" class="input" placeholder="Nadpis" value="${(edit?.title || '').replace(/"/g,'&quot;')}"><textarea id="gDesc" class="textarea" placeholder="Popis / text">${edit?.desc || edit?.text || ''}</textarea><input id="gPhoto" class="input" placeholder="URL obrázku" value="${(edit?.photoUrl || '').replace(/"/g,'&quot;')}"><div style="display:flex;gap:8px;"><button class="btn primary" onclick="saveGeneric('${activeModule}')">${edit ? 'Uložit změny' : 'Přidat záznam'}</button>${edit ? `<button class="btn" onclick="editingId=null;render();">Zrušit</button>` : ''}</div></div>${items.map(it => `<div class="msg"><div class="msg-head"><span class="msg-author">${it.title || 'Záznam'}</span><div style="display:flex;gap:6px;">${it.photoUrl ? `<button class="btn" onclick="modalImage='${it.photoUrl.replace(/'/g,"\\'")}';renderModal();">Foto</button>` : ''}<button class="btn" onclick="editingId=${it.id};render();">Upravit</button><button class="btn danger" onclick="deleteGeneric('${activeModule}',${it.id})">Smazat</button></div></div><div>${it.desc || it.text || ''}</div></div>`).join('')}</div>`;
+            }
+
+            root.innerHTML = `<div class="page-head"><div><div class="page-title">${mod?.icon || ''} ${mod?.name || activeModule}</div><div class="page-sub">${mod?.desc || ''}</div></div><button class="btn" onclick="setView('overview')">← Rozcestník</button></div>${body}`;
+        }
+
+        async function init() {
+            await checkAuth();
+            if (supabaseClient) {
+                try {
+                    const { data } = await supabaseClient.from('app_data').select('data').eq('key', 'main_state').single();
+                    if (data?.data) applyCloudState(data.data);
+                    supabaseClient.channel('portal:app_data').on('postgres_changes', { event: '*', schema: 'public', table: 'app_data' }, p => { if (p.new?.key === 'main_state' && p.new.data) { applyCloudState(p.new.data); render(); } }).subscribe();
+                    if (!state.isServerAdmin) {
+                        await fetchChat(false);
+                        supabaseClient.channel('portal:chat').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat' }, () => fetchChat(true)).subscribe();
+                    }
+                    document.getElementById('cloudStatus').innerText = 'LIVE';
+                } catch (e) { document.getElementById('cloudStatus').innerText = 'OFFLINE'; }
+            }
+            render();
+        }
+        init();
+    </script>
+</body>
+</html>
